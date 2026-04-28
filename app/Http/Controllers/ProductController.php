@@ -23,16 +23,61 @@ class ProductController extends Controller
 
     public function store(Request $request)
     {
-        $validated = $request->validate([
+        $request->validate([
             'ProductName' => 'required|string|max:100',
             'ProductType' => 'required|string|max:50',
             'Price' => 'required|numeric',
-            'MaterialID' => 'required|integer|exists:materials,Material_ID',
+            'materials' => 'required|array',
+            'quantities' => 'required|array',
         ]);
 
-        Product::create($validated);
+        $product = Product::create([
+            'ProductName' => $request->ProductName,
+            'ProductType' => $request->ProductType,
+            'Price' => $request->Price,
+        ]);
+
+        $syncData = [];
+        for ($i = 0; $i < count($request->materials); $i++) {
+            if (!empty($request->materials[$i]) && !empty($request->quantities[$i])) {
+                
+                $syncData[$request->materials[$i]] = ['RequiredQuantity' => $request->quantities[$i]];
+            }
+        }
+
+        $product->materials()->sync($syncData);
 
         return redirect()->route('products.index')->with('success', 'Product added successfully!');
+    }
+
+    public function update(Request $request, $id)
+    {
+        $request->validate([
+            'ProductName' => 'required|string|max:100',
+            'ProductType' => 'required|string|max:50',
+            'Price' => 'required|numeric',
+            'materials' => 'required|array',
+            'quantities' => 'required|array',
+        ]);
+
+        $product = Product::findOrFail($id);
+        
+        $product->update([
+            'ProductName' => $request->ProductName,
+            'ProductType' => $request->ProductType,
+            'Price' => $request->Price,
+        ]);
+
+        $syncData = [];
+        for ($i = 0; $i < count($request->materials); $i++) {
+            if (!empty($request->materials[$i]) && !empty($request->quantities[$i])) {
+                $syncData[$request->materials[$i]] = ['RequiredQuantity' => $request->quantities[$i]];
+            }
+        }
+
+        $product->materials()->sync($syncData);
+
+        return redirect()->route('products.index')->with('success', 'Product updated successfully!');
     }
 
     public function edit($id)
@@ -42,20 +87,6 @@ class ProductController extends Controller
         return view('products.edit', compact('product', 'materials'));
     }
 
-    public function update(Request $request, $id)
-    {
-        $validated = $request->validate([
-            'ProductName' => 'required|string|max:100',
-            'ProductType' => 'required|string|max:50',
-            'Price' => 'required|numeric',
-            'MaterialID' => 'required|integer|exists:materials,Material_ID',
-        ]);
-
-        $product = Product::findOrFail($id);
-        $product->update($validated);
-
-        return redirect()->route('products.index')->with('success', 'Product updated successfully!');
-    }
 
     public function destroy($id)
     {

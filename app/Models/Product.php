@@ -20,20 +20,22 @@ class Product extends Model
 
     protected $appends = ['available_stock'];
 
-    
-    public function material()
+    public function materials()
     {
-        return $this->belongsTo(Material::class, 'MaterialID', 'Material_ID');
+        return $this->belongsToMany(Material::class, 'product_material', 'ProductID', 'Material_ID')
+                    ->withPivot('RequiredQuantity');
     }
 
-    
     public function getAvailableStockAttribute(): int
     {
-        return $this->material ? (int) $this->material->Stocks : 0;
-    }
-    
-    public function canFulfillQuantity(int $quantity): bool
-    {
-        return $quantity > 0 && $quantity <= $this->available_stock;
+        if ($this->materials->isEmpty()) {
+            return 0;
+        }
+
+        return (int) $this->materials->map(function ($material) {
+            $required = $material->pivot->RequiredQuantity;
+            if ($required <= 0) return 0;
+            return intdiv($material->Stocks, $required);
+        })->min();
     }
 }

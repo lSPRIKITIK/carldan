@@ -16,7 +16,7 @@ Route::resource('materials', MaterialController::class);
 Route::resource('products', ProductController::class);
 Route::resource('productions', ProductionController::class);
 Route::resource('orders', OrderController::class);
-Route::resource('sales', SalesController::class);
+Route::resource('dashboard', SalesController::class);
 Route::resource('payments', PaymentController::class);
 Route::resource('payments', PaymentController::class);
 

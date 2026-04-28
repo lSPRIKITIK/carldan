@@ -7,6 +7,7 @@ use App\Models\Employee;
 use App\Models\Order;
 use App\Models\Product;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controller;
 
 class OrderController extends Controller
 {
@@ -26,39 +27,69 @@ class OrderController extends Controller
 
     public function store(Request $request)
     {
-        // 1. Validate the incoming order data AND the new payment type
-        $request->validate([
-            'EmployeeID' => 'required',
-            'ProductID' => 'required',
-            'ClientID' => 'required',
+        
+        $validated = $request->validate([
+            
+            'ClientFN' => 'required|string|max:100',
+            'ClientMN' => 'nullable|string|max:100',
+            'ClientLN' => 'required|string|max:100',
+            'ClientContact' => 'required|string|max:20',
+            'Street' => 'required|string|max:100',
+            'City' => 'required|string|max:100',
+            
+            
+            'ProductID' => 'required|exists:products,ProductID',
             'Quantity' => 'required|integer|min:1',
-            'paymentType' => 'required|string', 
+            'EmployeeID' => 'required|exists:employees,EmployeeID',
+            'paymentType' => 'required|string',
         ]);
 
-        // 2. Create the Order
+        $fullAddress = $request->Street . ', ' . $request->City;
+        
+        
+        $firstName = $request->ClientFN;
+        if ($request->filled('ClientMN')) {
+            $firstName .= ' ' . $request->ClientMN;
+        }
+
+        
+        $client = \App\Models\Client::create([
+            'ClientFN' => $firstName,
+            'ClientLN' => $request->ClientLN,
+            'ClientContact' => $request->ClientContact,
+            'ClientAddress' => $fullAddress,
+        ]);
+
+        $product = \App\Models\Product::findOrFail($request->ProductID);
+        if (!$product->canFulfillQuantity((int) $request->Quantity)) {
+            return redirect()->back()->withInput()->withErrors([
+                'Quantity' => "Only {$product->available_stock} unit(s) of {$product->ProductName} can be produced."
+            ]);
+        }
+
         $order = \App\Models\Order::create([
-            'EmployeeID' => $request->EmployeeID,
-            'ProductID' => $request->ProductID,
-            'ClientID' => $request->ClientID,
+            'ClientID' => $client->ClientID,
+            'ProductID' => $product->ProductID,
             'Quantity' => $request->Quantity,
+            'EmployeeID' => $request->EmployeeID,
         ]);
 
-        // 3. Calculate the 50% Downpayment Amount
-        $product = \App\Models\Product::find($request->ProductID);
+        if ($product->materials) {
+            $product->materials->decrement('Stocks', $request->Quantity);
+        }
+    
         $totalAmount = $product->Price * $request->Quantity;
-        $downpaymentAmount = $totalAmount * 0.50;
+        $downpayment = $totalAmount / 2;
 
-        // 4. AUTOMATICALLY create the payment record using the method they selected
         \App\Models\Payment::create([
             'orderID' => $order->OrderID,
             'employeeID' => $request->EmployeeID,
             'paymentType' => $request->paymentType,
-            'paymentDate' => now(), 
-            'totalAmount' => $downpaymentAmount,
+            'paymentDate' => \Carbon\Carbon::now(),
+            'totalAmount' => $downpayment,
         ]);
 
-        // 5. Redirect back to your orders page
-        return redirect()->route('orders.index')->with('success', 'Order created and 50% downpayment recorded successfully!');
+        return redirect()->route('orders.index')->with('success', 'New Client and Order created successfully!');
     }
 
     public function edit($id)
@@ -74,26 +105,33 @@ class OrderController extends Controller
     {
         $validated = $request->validate([
             'ClientID' => 'required|exists:clients,ClientID',
-            'EmployeeID' => 'required|exists:employees,EmployeeID',
             'ProductID' => 'required|exists:products,ProductID',
             'Quantity' => 'required|integer|min:1',
+            'EmployeeID' => 'required|exists:employees,EmployeeID',
         ]);
 
-        $product = Product::with('material')->findOrFail($validated['ProductID']);
+        $order = \App\Models\Order::findOrFail($id);
+        $product = \App\Models\Product::with('materials')->findOrFail($request->ProductID);
+        $quantityDifference = $request->Quantity - $order->Quantity;
 
-        if (! $product->canFulfillQuantity((int) $validated['Quantity'])) {
-            return redirect()
-                ->back()
-                ->withInput()
-                ->withErrors([
-                    'Quantity' => "Only {$product->available_stock} unit(s) of {$product->ProductName} can be produced from current material stocks.",
+        if ($quantityDifference > 0) {
+            if (!$product->canFulfillQuantity($quantityDifference)) {
+                return redirect()->back()->withInput()->withErrors([
+                    'Quantity' => "Only {$product->available_stock} more unit(s) can be produced."
                 ]);
+            }
+            if ($product->materials) {
+                $product->materials->decrement('Stocks', $quantityDifference);
+            }
+        } elseif ($quantityDifference < 0) {
+            if ($product->materials) {
+                $product->materials->increment('Stocks', abs($quantityDifference));
+            }
         }
-
-        $order = Order::findOrFail($id);
         $order->update($validated);
 
-        return redirect()->route('orders.index')->with('success', 'Order updated successfully!');
+        
+        return redirect()->route('orders.index')->with('success', 'Order updated successfully, and inventory has been adjusted!');
     }
 
     public function destroy($id)

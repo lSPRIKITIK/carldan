@@ -49,6 +49,6 @@ class SalesController extends Controller
                 ];
             });
 
-        return view('sales.index', compact('totalRevenue', 'totalCollected', 'totalPending', 'salesRecords'));
+        return view('dashboard.index', compact('totalRevenue', 'totalCollected', 'totalPending', 'salesRecords'));
     }
 }

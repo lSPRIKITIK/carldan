@@ -17,7 +17,6 @@ class ProductionController extends Controller
 
     public function create()
     {
-        // Fetch orders so the user can select one from a dropdown
         $orders = Order::all();
         return view('productions.create', compact('orders'));
     }
