@@ -13,7 +13,7 @@ class OrderController extends Controller
 {
     public function index()
     {
-        $orders = Order::with(['client', 'employee', 'product.material'])->get();
+        $orders = Order::with(['client', 'employee', 'product.materials'])->get();
         return view('orders.index', compact('orders'));
     }
 
@@ -21,23 +21,19 @@ class OrderController extends Controller
     {
         $clients = Client::all();
         $employees = Employee::all();
-        $products = Product::with('material')->get();
+        $products = Product::with('materials')->get();
         return view('orders.create', compact('clients', 'employees', 'products'));
     }
 
     public function store(Request $request)
     {
-        
         $validated = $request->validate([
-            
             'ClientFN' => 'required|string|max:100',
             'ClientMN' => 'nullable|string|max:100',
             'ClientLN' => 'required|string|max:100',
             'ClientContact' => 'required|string|max:20',
             'Street' => 'required|string|max:100',
             'City' => 'required|string|max:100',
-            
-            
             'ProductID' => 'required|exists:products,ProductID',
             'Quantity' => 'required|integer|min:1',
             'EmployeeID' => 'required|exists:employees,EmployeeID',
@@ -46,13 +42,11 @@ class OrderController extends Controller
 
         $fullAddress = $request->Street . ', ' . $request->City;
         
-        
         $firstName = $request->ClientFN;
         if ($request->filled('ClientMN')) {
             $firstName .= ' ' . $request->ClientMN;
         }
 
-        
         $client = \App\Models\Client::create([
             'ClientFN' => $firstName,
             'ClientLN' => $request->ClientLN,
@@ -61,6 +55,7 @@ class OrderController extends Controller
         ]);
 
         $product = \App\Models\Product::findOrFail($request->ProductID);
+        
         if (!$product->canFulfillQuantity((int) $request->Quantity)) {
             return redirect()->back()->withInput()->withErrors([
                 'Quantity' => "Only {$product->available_stock} unit(s) of {$product->ProductName} can be produced."
@@ -74,10 +69,12 @@ class OrderController extends Controller
             'EmployeeID' => $request->EmployeeID,
         ]);
 
-        if ($product->materials) {
-            $product->materials->decrement('Stocks', $request->Quantity);
+        // Loop through every material this product needs and deduct the total amount
+        foreach ($product->materials as $material) {
+            $totalNeeded = $material->pivot->RequiredQuantity * $request->Quantity;
+            $material->decrement('Stocks', $totalNeeded);
         }
-    
+
         $totalAmount = $product->Price * $request->Quantity;
         $downpayment = $totalAmount / 2;
 
@@ -89,7 +86,7 @@ class OrderController extends Controller
             'totalAmount' => $downpayment,
         ]);
 
-        return redirect()->route('orders.index')->with('success', 'New Client and Order created successfully!');
+        return redirect()->route('orders.index')->with('success', 'New Order created successfully!');
     }
 
     public function edit($id)
@@ -97,7 +94,8 @@ class OrderController extends Controller
         $order = Order::findOrFail($id);
         $clients = Client::all();
         $employees = Employee::all();
-        $products = Product::with('material')->get();
+        // Fixed: changed to 'materials'
+        $products = Product::with('materials')->get();
         return view('orders.edit', compact('order', 'clients', 'employees', 'products'));
     }
 
@@ -115,22 +113,27 @@ class OrderController extends Controller
         $quantityDifference = $request->Quantity - $order->Quantity;
 
         if ($quantityDifference > 0) {
+            // They ordered MORE
             if (!$product->canFulfillQuantity($quantityDifference)) {
                 return redirect()->back()->withInput()->withErrors([
                     'Quantity' => "Only {$product->available_stock} more unit(s) can be produced."
                 ]);
             }
-            if ($product->materials) {
-                $product->materials->decrement('Stocks', $quantityDifference);
+            // Fixed: Loop and deduct the extra materials needed
+            foreach ($product->materials as $material) {
+                $totalNeeded = $material->pivot->RequiredQuantity * $quantityDifference;
+                $material->decrement('Stocks', $totalNeeded);
             }
         } elseif ($quantityDifference < 0) {
-            if ($product->materials) {
-                $product->materials->increment('Stocks', abs($quantityDifference));
+            // They ordered LESS, so return unused materials to inventory
+            foreach ($product->materials as $material) {
+                $totalReturned = $material->pivot->RequiredQuantity * abs($quantityDifference);
+                $material->increment('Stocks', $totalReturned);
             }
         }
+        
         $order->update($validated);
 
-        
         return redirect()->route('orders.index')->with('success', 'Order updated successfully, and inventory has been adjusted!');
     }
 

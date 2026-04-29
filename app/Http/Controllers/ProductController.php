@@ -10,8 +10,8 @@ class ProductController extends Controller
 {
     public function index()
     {
-        // Notice this is now singular 'material'
-        $products = Product::with('material')->get();
+        
+        $products = Product::with('materials')->get();
         return view('products.index', compact('products'));
     }
 

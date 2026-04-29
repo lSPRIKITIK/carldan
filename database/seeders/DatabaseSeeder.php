@@ -3,117 +3,99 @@
 namespace Database\Seeders;
 
 use Illuminate\Database\Seeder;
-use App\Models\Employee;
 use App\Models\Client;
+use App\Models\Employee;
 use App\Models\Material;
 use App\Models\Product;
 use App\Models\Order;
 use App\Models\Payment;
+use App\Models\Production;
 use Carbon\Carbon;
 
 class DatabaseSeeder extends Seeder
 {
     public function run()
     {
-        
-        $employee1 = Employee::create([
-            'EmployeeFN' => 'Dexter', 
-            'EmployeeMN' => 'B.',
-            'EmployeeLN' => 'Aquino', 
-        ]);
+       
+        $dexter = Employee::create(['EmployeeFN' => 'Dexter', 'EmployeeLN' => 'Aquino']);
+        $carmelita = Employee::create(['EmployeeFN' => 'Carmelita', 'EmployeeLN' => 'Aquino']);
+        $kyle = Employee::create(['EmployeeFN' => 'John Kyle', 'EmployeeLN' => 'Banico']);
 
-        $employee2 = Employee::create([
-            'EmployeeFN' => 'Carmelita', 
-            'EmployeeMN' => 'B.', 
-            'EmployeeLN' => 'Aquino', 
-        ]);
-
-        
+       
         $client1 = Client::create([
-            'ClientFN' => 'Ateneo de Davao', 
-            'ClientLN' => 'University', 
-            'ClientContact' => '09123456789',
+            'ClientFN' => 'Juan',
+            'ClientLN' => 'Dela Cruz',
+            'ClientContact' => '09171234567',
             'ClientAddress' => 'Roxas Ave, Davao City'
         ]);
-
+        
         $client2 = Client::create([
-            'ClientFN' => 'University of', 
-            'ClientLN' => 'Mindanao',  
-            'ClientContact' => '09987654321',
+            'ClientFN' => 'Maria',
+            'ClientLN' => 'Clara',
+            'ClientContact' => '09181234567',
             'ClientAddress' => 'Bolton St, Davao City'
         ]);
 
+       
+        $wood = Material::create(['MaterialName' => 'Mahogany Wood Base', 'Stocks' => 50]);
+        $acrylic = Material::create(['MaterialName' => 'Clear Acrylic Sheet', 'Stocks' => 30]);
+        $goldPlate = Material::create(['MaterialName' => 'Gold Engraving Plate', 'Stocks' => 100]);
+        $screws = Material::create(['MaterialName' => 'Mounting Screws', 'Stocks' => 500]);
+
+       
+        $plaque = Product::create([
+            'ProductName' => 'Premium Wood Plaque',
+            'ProductType' => 'Plaque',
+            'Price' => 1500.00
+        ]);
         
-        $material1 = Material::create([
-            'MaterialName' => 'Premium Wood Base', 
-            'MaterialType' => 'Wood', 
-            'Stocks' => 100,
-            'Price' => 250.00
+       
+        $plaque->materials()->sync([
+            $wood->Material_ID => ['RequiredQuantity' => 1],
+            $goldPlate->Material_ID => ['RequiredQuantity' => 1],
+            $screws->Material_ID => ['RequiredQuantity' => 2],
         ]);
 
-        $material2 = Material::create([
-            'MaterialName' => 'Clear Acrylic Sheet', 
-            'MaterialType' => 'Acrylic', 
-            'Stocks' => 50,
-            'Price' => 500.00
+        $trophy = Product::create([
+            'ProductName' => 'Acrylic Championship Trophy',
+            'ProductType' => 'Trophy',
+            'Price' => 2500.00
         ]);
-
         
-        $product1 = Product::create([
-            'MaterialID' => $material1->Material_ID, 
-            'ProductName' => 'Academic Excellence Plaque',
-            'ProductType' => 'Plaque', 
-            'Price' => 1500.00 
-        ]);
-
-        $product2 = Product::create([
-            'MaterialID' => $material2->Material_ID, 
-            'ProductName' => 'Sports Championship Trophy',
-            'ProductType' => 'Trophy', 
-            'Price' => 2500.00 
-        ]);
-
         
+        $trophy->materials()->sync([
+            $acrylic->Material_ID => ['RequiredQuantity' => 1],
+            $wood->Material_ID => ['RequiredQuantity' => 1],
+        ]);
+
+       
         $order1 = Order::create([
-            'EmployeeID' => $employee1->EmployeeID,
-            'ProductID' => $product1->ProductID,
             'ClientID' => $client1->ClientID,
-            'Quantity' => 50, 
+            'ProductID' => $plaque->ProductID,
+            'Quantity' => 5,
+            'EmployeeID' => $dexter->EmployeeID,
         ]);
 
-        
-        $order2 = Order::create([
-            'EmployeeID' => $employee2->EmployeeID,
-            'ProductID' => $product2->ProductID,
-            'ClientID' => $client2->ClientID,
-            'Quantity' => 10, 
-        ]);
+       
+        $wood->decrement('Stocks', 5);
+        $goldPlate->decrement('Stocks', 5);
+        $screws->decrement('Stocks', 10);
 
-        
+       
         Payment::create([
             'orderID' => $order1->OrderID,
-            'employeeID' => $employee1->EmployeeID,
+            'employeeID' => $carmelita->EmployeeID,
             'paymentType' => 'Cash Payment',
-            'paymentDate' => Carbon::now()->subDays(5), 
-            'totalAmount' => 37500.00,
+            'paymentDate' => Carbon::now()->subDays(2),
+            'totalAmount' => 3750.00 // 50% of (1500 * 5)
         ]);
 
         
-        Payment::create([
-            'orderID' => $order2->OrderID,
-            'employeeID' => $employee2->EmployeeID,
-            'paymentType' => 'Online Payment',
-            'paymentDate' => Carbon::now()->subDays(2), 
-            'totalAmount' => 12500.00,
-        ]);
-        
-        
-        Payment::create([
-            'orderID' => $order2->OrderID,
-            'employeeID' => $employee2->EmployeeID,
-            'paymentType' => 'Cash Payment',
-            'paymentDate' => Carbon::now(), 
-            'totalAmount' => 12500.00,
+        Production::create([
+            'OrderID' => $order1->OrderID,
+            'ProdStartDate' => Carbon::now()->subDays(1),
+            'ProdFinishedDate' => null,
+            'ProductionNote' => 'Engraving design approved by client. Currently cutting the wood bases.',
         ]);
     }
 }

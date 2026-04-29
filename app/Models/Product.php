@@ -38,4 +38,8 @@ class Product extends Model
             return intdiv($material->Stocks, $required);
         })->min();
     }
+    public function canFulfillQuantity(int $quantity): bool
+    {
+        return $quantity > 0 && $quantity <= $this->available_stock;
+    }
 }
